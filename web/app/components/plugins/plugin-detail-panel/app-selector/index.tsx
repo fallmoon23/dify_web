@@ -10,9 +10,11 @@ import {
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { filterVisibleWorkflowApps } from '@/app/components/apps/utils/visibility'
 import AppInputsPanel from '@/app/components/plugins/plugin-detail-panel/app-selector/app-inputs-panel'
 import { AppPicker } from '@/app/components/plugins/plugin-detail-panel/app-selector/app-picker'
 import { AppTrigger } from '@/app/components/plugins/plugin-detail-panel/app-selector/app-trigger'
+import { useAppContext } from '@/context/app-context'
 import { consoleQuery } from '@/service/client'
 import { useAppDetail } from '@/service/use-apps'
 
@@ -41,6 +43,7 @@ export function AppSelector({
   onSelect,
 }: AppSelectorProps) {
   const { t } = useTranslation()
+  const { userProfile, isCurrentWorkspaceManager } = useAppContext()
   const [isShow, setIsShow] = useState(false)
   const [isShowChooseApp, setIsShowChooseApp] = useState(false)
   const [searchText, setSearchText] = useState('')
@@ -72,17 +75,32 @@ export function AppSelector({
   })
 
   const displayedApps = useMemo(() => {
-    return data?.pages.flatMap(({ data: apps }) => apps) ?? []
-  }, [data?.pages])
+    const apps = data?.pages.flatMap(({ data: pageApps }) => pageApps) ?? []
+    return filterVisibleWorkflowApps(apps, {
+      currentUserId: userProfile.id,
+      canViewAll: isCurrentWorkspaceManager,
+    })
+  }, [data?.pages, isCurrentWorkspaceManager, userProfile.id])
 
   const { data: selectedAppDetail } = useAppDetail(value?.app_id || '')
+  const visibleSelectedAppDetail = useMemo(() => {
+    if (!selectedAppDetail)
+      return undefined
+
+    const [visibleApp] = filterVisibleWorkflowApps([selectedAppDetail], {
+      currentUserId: userProfile.id,
+      canViewAll: isCurrentWorkspaceManager,
+    })
+
+    return visibleApp
+  }, [isCurrentWorkspaceManager, selectedAppDetail, userProfile.id])
 
   const currentAppInfo = useMemo(() => {
     if (!value?.app_id)
       return undefined
 
-    return selectedAppDetail || displayedApps.find(app => app.id === value.app_id)
-  }, [displayedApps, selectedAppDetail, value?.app_id])
+    return visibleSelectedAppDetail || displayedApps.find(app => app.id === value.app_id)
+  }, [displayedApps, value?.app_id, visibleSelectedAppDetail])
 
   const hasMore = hasNextPage ?? true
 

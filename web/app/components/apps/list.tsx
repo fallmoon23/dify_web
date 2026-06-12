@@ -29,6 +29,7 @@ import { useAppsQueryState } from './hooks/use-apps-query-state'
 import { useDSLDragDrop } from './hooks/use-dsl-drag-drop'
 import { useWorkflowOnlineUsers } from './hooks/use-workflow-online-users'
 import NewAppCard from './new-app-card'
+import { filterVisibleWorkflowApps } from './utils/visibility'
 
 const TagManagementModal = dynamic(() => import('@/features/tag-management/components/tag-management-modal').then(mod => mod.TagManagementModal), {
   ssr: false,
@@ -45,7 +46,13 @@ function List({
 }: Props) {
   const { t } = useTranslation()
   const { data: systemFeatures } = useSuspenseQuery(systemFeaturesQueryOptions())
-  const { isCurrentWorkspaceEditor, isCurrentWorkspaceDatasetOperator, isLoadingCurrentWorkspace } = useAppContext()
+  const {
+    userProfile,
+    isCurrentWorkspaceEditor,
+    isCurrentWorkspaceManager,
+    isCurrentWorkspaceDatasetOperator,
+    isLoadingCurrentWorkspace,
+  } = useAppContext()
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const { replace } = useRouter()
@@ -168,15 +175,19 @@ function List({
 
   const pages = useMemo(() => data?.pages ?? [], [data?.pages])
   const apps = useMemo(() => pages.flatMap(({ data: pageApps }) => pageApps), [pages])
+  const visibleApps = useMemo(() => filterVisibleWorkflowApps(apps, {
+    currentUserId: userProfile.id,
+    canViewAll: isCurrentWorkspaceManager,
+  }), [apps, isCurrentWorkspaceManager, userProfile.id])
 
   const workflowOnlineUserAppIds = useMemo(() => {
     const appIds = new Set<string>()
-    apps.forEach((app) => {
+    visibleApps.forEach((app) => {
       if (app.mode === AppModeEnum.WORKFLOW || app.mode === AppModeEnum.ADVANCED_CHAT)
         appIds.add(app.id)
     })
     return Array.from(appIds)
-  }, [apps])
+  }, [visibleApps])
 
   const {
     onlineUsersMap: workflowOnlineUsersMap,
@@ -186,6 +197,7 @@ function List({
   })
 
   const hasAnyApp = (pages[0]?.total ?? 0) > 0
+  const hasVisibleApp = visibleApps.length > 0
   // Show skeleton during initial load or when refetching with no previous data
   const showSkeleton = isLoading || (isFetching && pages.length === 0)
 
@@ -252,8 +264,8 @@ function List({
           )}
           {showSkeleton
             ? <AppCardSkeleton count={6} />
-            : hasAnyApp
-              ? apps.map(app => (
+            : hasVisibleApp
+              ? visibleApps.map(app => (
                   <AppCard
                     key={app.id}
                     app={app}

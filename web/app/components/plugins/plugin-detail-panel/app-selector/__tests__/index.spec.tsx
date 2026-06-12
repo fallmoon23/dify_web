@@ -17,6 +17,7 @@ const apps: App[] = [
     icon_type: 'emoji',
     icon: '🤖',
     icon_background: '#FFEAD5',
+    created_by: 'creator-2',
     model_config: {
       user_input_form: [],
     },
@@ -28,6 +29,16 @@ const apps: App[] = [
     icon_type: 'emoji',
     icon: '⚙️',
     icon_background: '#E0EAFF',
+    created_by: 'creator-1',
+  } as unknown as App,
+  {
+    id: 'app-3',
+    name: 'Other Workflow',
+    mode: AppModeEnum.WORKFLOW,
+    icon_type: 'emoji',
+    icon: '⚙️',
+    icon_background: '#E0EAFF',
+    created_by: 'creator-2',
   } as unknown as App,
 ]
 
@@ -81,6 +92,13 @@ vi.mock('@/service/use-common', () => ({
 
 vi.mock('@/service/use-workflow', () => ({
   useAppWorkflow: () => ({ data: undefined, isFetching: false }),
+}))
+
+vi.mock('@/context/app-context', () => ({
+  useAppContext: () => ({
+    userProfile: { id: 'creator-1' },
+    isCurrentWorkspaceManager: false,
+  }),
 }))
 
 function renderWithQueryClient(children: ReactNode) {
@@ -162,7 +180,23 @@ describe('AppSelector', () => {
     await waitFor(() => {
       expect(screen.getByText('Workflow App')).toBeInTheDocument()
     })
+    expect(screen.queryByText('Other Workflow')).not.toBeInTheDocument()
     expect(screen.queryByText('Support Bot')).not.toBeInTheDocument()
+  })
+
+  it('should not display a selected workflow owned by another member', async () => {
+    renderWithQueryClient(
+      <AppSelector
+        value={{ app_id: 'app-3', inputs: {} }}
+        onSelect={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'app.appSelector.label' }))
+
+    await waitFor(() => {
+      expect(screen.queryByText('Other Workflow')).not.toBeInTheDocument()
+    })
   })
 
   it('should not keep the selected app in filtered results', async () => {

@@ -5,6 +5,8 @@ import { RiTimeLine } from '@remixicon/react'
 import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 import { useEffect, useMemo } from 'react'
+import { isWorkflowLikeApp } from '@/app/components/apps/utils/visibility'
+import { useAppContext } from '@/context/app-context'
 import { useGetLanguage } from '@/context/i18n'
 import { matchAction, searchAnything } from '../actions'
 import { getRecentItems } from '../actions/recent-store'
@@ -44,6 +46,7 @@ export const useGotoAnythingResults = (
   } = options
 
   const defaultLocale = useGetLanguage()
+  const { userProfile, isCurrentWorkspaceManager } = useAppContext()
 
   // Use action keys as stable cache key instead of the full Actions object
   // (Actions contains functions which are not serializable)
@@ -77,7 +80,7 @@ export const useGotoAnythingResults = (
   const recentResults = useMemo((): RecentSearchResult[] => {
     if (searchQueryDebouncedValue || isCommandsMode)
       return []
-    return getRecentItems().map(item => ({
+    return getRecentItems().filter(item => isCurrentWorkspaceManager || item.originalType !== 'app').map(item => ({
       id: `recent-${item.id}`,
       title: item.title,
       description: item.description,
@@ -91,10 +94,20 @@ export const useGotoAnythingResults = (
       ),
       data: { path: item.path },
     }))
-  }, [searchQueryDebouncedValue, isCommandsMode])
+  }, [isCurrentWorkspaceManager, searchQueryDebouncedValue, isCommandsMode])
+
+  const visibleSearchResults = useMemo(() => searchResults.filter((result) => {
+    if (result.type !== 'app')
+      return true
+    if (!result.data)
+      return true
+    if (isCurrentWorkspaceManager || !isWorkflowLikeApp(result.data))
+      return true
+    return result.data.created_by === userProfile.id
+  }), [isCurrentWorkspaceManager, searchResults, userProfile.id])
 
   const dedupedResults = useMemo(() => {
-    const allResults = recentResults.length ? recentResults : searchResults
+    const allResults = recentResults.length ? recentResults : visibleSearchResults
     const seen = new Set<string>()
     return allResults.filter((result) => {
       const key = `${result.type}-${result.id}`
@@ -103,7 +116,7 @@ export const useGotoAnythingResults = (
       seen.add(key)
       return true
     })
-  }, [searchResults, recentResults])
+  }, [visibleSearchResults, recentResults])
 
   // Group results by type
   const groupedResults = useMemo(() => dedupedResults.reduce((acc, result) => {

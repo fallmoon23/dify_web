@@ -27,6 +27,15 @@ vi.mock('@/context/i18n', () => ({
   useGetLanguage: () => 'en_US',
 }))
 
+let mockUserProfileId = 'creator-1'
+let mockIsCurrentWorkspaceManager = false
+vi.mock('@/context/app-context', () => ({
+  useAppContext: () => ({
+    userProfile: { id: mockUserProfileId },
+    isCurrentWorkspaceManager: mockIsCurrentWorkspaceManager,
+  }),
+}))
+
 const mockMatchAction = vi.fn()
 const mockSearchAnything = vi.fn()
 const mockGetRecentItems = vi.fn(() => [] as Array<Record<string, unknown>>)
@@ -67,6 +76,8 @@ describe('useGotoAnythingResults', () => {
     mockMatchAction.mockReset()
     mockSearchAnything.mockReset()
     mockGetRecentItems.mockReturnValue([])
+    mockUserProfileId = 'creator-1'
+    mockIsCurrentWorkspaceManager = false
   })
 
   describe('initialization', () => {
@@ -96,6 +107,38 @@ describe('useGotoAnythingResults', () => {
   })
 
   describe('dedupedResults', () => {
+    it('should hide workflow app results owned by other members for regular users', () => {
+      mockQueryResult = {
+        data: [
+          {
+            id: 'own-workflow',
+            type: 'app',
+            title: 'Own Workflow',
+            data: { id: 'own-workflow', mode: 'workflow', created_by: 'creator-1' },
+          },
+          {
+            id: 'other-workflow',
+            type: 'app',
+            title: 'Other Workflow',
+            data: { id: 'other-workflow', mode: 'workflow', created_by: 'creator-2' },
+          },
+          {
+            id: 'other-chat',
+            type: 'app',
+            title: 'Other Chat',
+            data: { id: 'other-chat', mode: 'chat', created_by: 'creator-2' },
+          },
+        ] as SearchResult[],
+        isLoading: false,
+        isError: false,
+        error: null,
+      }
+
+      const { result } = renderHook(() => useGotoAnythingResults(createMockOptions()))
+
+      expect(result.current.dedupedResults.map(item => item.id)).toEqual(['own-workflow', 'other-chat'])
+    })
+
     it('should remove duplicate results', () => {
       mockQueryResult = {
         data: [
@@ -304,7 +347,8 @@ describe('useGotoAnythingResults', () => {
   })
 
   describe('recent results', () => {
-    it('surfaces recent items when the search query is empty', () => {
+    it('surfaces all recent items for workspace managers when the search query is empty', () => {
+      mockIsCurrentWorkspaceManager = true
       mockGetRecentItems.mockReturnValue([
         { id: 'app-1', title: 'My App', description: 'Desc', path: '/app/app-1', originalType: 'app' },
         { id: 'kb-1', title: 'My KB', path: '/datasets/kb-1', originalType: 'knowledge' },
@@ -323,6 +367,19 @@ describe('useGotoAnythingResults', () => {
         data: { path: '/app/app-1' },
       })
       expect(result.current.groupedResults.recent).toHaveLength(2)
+    })
+
+    it('hides app recent items for regular users because they do not include ownership metadata', () => {
+      mockGetRecentItems.mockReturnValue([
+        { id: 'app-1', title: 'My App', description: 'Desc', path: '/app/app-1', originalType: 'app' },
+        { id: 'kb-1', title: 'My KB', path: '/datasets/kb-1', originalType: 'knowledge' },
+      ])
+
+      const { result } = renderHook(() => useGotoAnythingResults(createMockOptions({
+        searchQueryDebouncedValue: '',
+      })))
+
+      expect(result.current.dedupedResults.map(item => item.id)).toEqual(['recent-kb-1'])
     })
 
     it('does not surface recent items when a query is active', () => {

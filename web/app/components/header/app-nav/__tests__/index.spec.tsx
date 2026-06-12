@@ -151,6 +151,7 @@ const mockAppData = [
     icon: '🤖',
     icon_background: null,
     icon_url: null,
+    created_by: 'creator-1',
   },
 ]
 
@@ -169,13 +170,18 @@ const setupDefaultMocks = (options?: {
   refetch?: () => void
   fetchNextPage?: () => void
   isEditor?: boolean
+  isManager?: boolean
   appData?: typeof mockAppData
 }) => {
   const refetch = options?.refetch ?? vi.fn()
   const fetchNextPage = options?.fetchNextPage ?? vi.fn()
 
   mockUseParams.mockReturnValue({ appId: 'app-1' } as ReturnType<typeof useParams>)
-  mockUseAppContext.mockReturnValue({ isCurrentWorkspaceEditor: options?.isEditor ?? false } as ReturnType<typeof useAppContext>)
+  mockUseAppContext.mockReturnValue({
+    userProfile: { id: 'creator-1' },
+    isCurrentWorkspaceEditor: options?.isEditor ?? false,
+    isCurrentWorkspaceManager: options?.isManager ?? false,
+  } as ReturnType<typeof useAppContext>)
   mockUseAppStore.mockImplementation((selector: unknown) => (selector as (state: { appDetail: { id: string, name: string } | null }) => unknown)({ appDetail: mockAppDetail }))
   mockUseInfiniteQuery.mockReturnValue({
     data: { pages: [{ data: options?.appData ?? mockAppData }] },
@@ -233,6 +239,7 @@ describe('AppNav', () => {
           icon: '🤖',
           icon_background: null,
           icon_url: null,
+          created_by: 'creator-1',
         },
         {
           id: 'app-2',
@@ -242,6 +249,7 @@ describe('AppNav', () => {
           icon: '⚙️',
           icon_background: null,
           icon_url: null,
+          created_by: 'creator-1',
         },
       ],
     })
@@ -256,6 +264,53 @@ describe('AppNav', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Updated App Name -> /app/app-1/configuration')).toBeInTheDocument()
+    })
+  })
+
+  it('should hide workflow navigation items owned by other members for regular users', () => {
+    setupDefaultMocks({
+      appData: [
+        ...mockAppData,
+        {
+          id: 'workflow-1',
+          name: 'Other Workflow',
+          mode: AppModeEnum.WORKFLOW,
+          icon_type: 'emoji',
+          icon: '⚙️',
+          icon_background: null,
+          icon_url: null,
+          created_by: 'creator-2',
+        },
+      ],
+    })
+
+    render(<AppNav />)
+
+    expect(screen.getByText('App 1 -> /app/app-1/overview')).toBeInTheDocument()
+    expect(screen.queryByText(/Other Workflow/)).not.toBeInTheDocument()
+  })
+
+  it('should load more when the loaded app page is fully hidden by visibility filtering', async () => {
+    const fetchNextPage = vi.fn()
+    setupDefaultMocks({
+      hasNextPage: true,
+      fetchNextPage,
+      appData: [{
+        id: 'workflow-1',
+        name: 'Other Workflow',
+        mode: AppModeEnum.WORKFLOW,
+        icon_type: 'emoji',
+        icon: '⚙️',
+        icon_background: null,
+        icon_url: null,
+        created_by: 'creator-2',
+      }],
+    })
+
+    render(<AppNav />)
+
+    await waitFor(() => {
+      expect(fetchNextPage).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -369,6 +424,7 @@ describe('AppNav', () => {
           icon: '💬',
           icon_background: null,
           icon_url: null,
+          created_by: 'creator-1',
         },
       ],
     })

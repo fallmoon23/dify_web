@@ -46,10 +46,12 @@ vi.mock('@/service/client', () => ({
 }))
 
 const mockIsCurrentWorkspaceEditor = vi.fn(() => true)
+const mockIsCurrentWorkspaceManager = vi.fn(() => false)
 const mockIsCurrentWorkspaceDatasetOperator = vi.fn(() => false)
 vi.mock('@/context/app-context', () => ({
   useAppContext: () => ({
     isCurrentWorkspaceEditor: mockIsCurrentWorkspaceEditor(),
+    isCurrentWorkspaceManager: mockIsCurrentWorkspaceManager(),
     isCurrentWorkspaceDatasetOperator: mockIsCurrentWorkspaceDatasetOperator(),
     userProfile: { id: 'creator-1' },
   }),
@@ -132,6 +134,7 @@ const defaultAppData = {
         icon_background: '#FFEAD5',
         tags: [],
         author_name: 'Author 1',
+        created_by: 'creator-1',
         created_at: 1704067200,
         updated_at: 1704153600,
       },
@@ -145,6 +148,7 @@ const defaultAppData = {
         icon_background: '#E4FBCC',
         tags: [],
         author_name: 'Author 2',
+        created_by: 'creator-1',
         created_at: 1704067200,
         updated_at: 1704153600,
       },
@@ -276,6 +280,7 @@ describe('List', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockIsCurrentWorkspaceEditor.mockReturnValue(true)
+    mockIsCurrentWorkspaceManager.mockReturnValue(false)
     mockIsCurrentWorkspaceDatasetOperator.mockReturnValue(false)
     mockDragging = false
     mockOnDSLFileDropped = null
@@ -286,6 +291,7 @@ describe('List', () => {
     mockQueryState.category = 'all'
     mockQueryState.keywords = ''
     mockQueryState.creatorIDs = []
+    defaultAppData.pages[0]!.data[1]!.created_by = 'creator-1'
     mockUseWorkflowOnlineUsers.mockClear()
     intersectionCallbacks = []
     localStorage.clear()
@@ -359,6 +365,29 @@ describe('List', () => {
         appIds: ['app-2'],
         enabled: expect.any(Boolean),
       })
+    })
+
+    it('should hide workflow-like apps owned by other members for regular users', () => {
+      defaultAppData.pages[0]!.data[1]!.created_by = 'creator-2'
+
+      renderList()
+
+      expect(screen.getByTestId('app-card-app-1')).toBeInTheDocument()
+      expect(screen.queryByTestId('app-card-app-2')).not.toBeInTheDocument()
+      expect(mockUseWorkflowOnlineUsers).toHaveBeenCalledWith({
+        appIds: [],
+        enabled: expect.any(Boolean),
+      })
+    })
+
+    it('should keep workflow-like apps visible for workspace managers', () => {
+      mockIsCurrentWorkspaceManager.mockReturnValue(true)
+      defaultAppData.pages[0]!.data[1]!.created_by = 'creator-2'
+
+      renderList()
+
+      expect(screen.getByTestId('app-card-app-1')).toBeInTheDocument()
+      expect(screen.getByTestId('app-card-app-2')).toBeInTheDocument()
     })
   })
 

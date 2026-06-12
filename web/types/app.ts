@@ -326,6 +326,8 @@ export type App = {
   description: string
   /** Author Name */
   author_name: string
+  /** Creator account ID returned by the console app list/detail APIs. */
+  created_by?: string | null
 
   /**
    * Icon Type
